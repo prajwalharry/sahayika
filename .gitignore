@@ -1,0 +1,30 @@
+# Secrets & local environment
+.env
+.env.local
+.env.*.local
+
+# Persistent runtime data
+data/
+*.db
+*.sqlite*
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Node / Build / IDE / Local export artifacts
+node_modules/
+dist/
+dist_submission/
+*.log
+*.pbtxt
+.DS_Store
+.playwright-cli/
+.antigravity/
+.aistudio/
+.vscode/

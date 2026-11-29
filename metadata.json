@@ -1,0 +1,1 @@
+{"name":"Sahayika","description":"Voice-first field assistant for ASHA and Anganwadi frontline health workers in Kannada, Hindi, and English with clinical plausibility checks, danger-sign alerts, and supervisor KPI tracking.","requestFramePermissions":["microphone"],"majorCapabilities":["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]}

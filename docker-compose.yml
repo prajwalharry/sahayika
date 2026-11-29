@@ -1,0 +1,20 @@
+services:
+  sahayika:
+    build: .
+    container_name: sahayika-app
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      PORT: "${PORT:-3000}"
+      DATA_DIR: "${DATA_DIR:-/code/data}"
+      DEFAULT_LANGUAGE: "${DEFAULT_LANGUAGE:-en-IN}"
+      BP_HIGH_SYSTOLIC: "${BP_HIGH_SYSTOLIC:-140}"
+      BP_HIGH_DIASTOLIC: "${BP_HIGH_DIASTOLIC:-90}"
+      HB_LOW_THRESHOLD: "${HB_LOW_THRESHOLD:-7.0}"
+      GNANI_API_KEY: "${GNANI_API_KEY:-}"
+      VACHANA_API_KEY: "${VACHANA_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      SPEECH_API_KEY: "${SPEECH_API_KEY:-}"
+    volumes:
+      - ./data:/code/data
+    restart: unless-stopped

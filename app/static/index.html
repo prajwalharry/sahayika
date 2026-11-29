@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sahayika — Voice-First Field Assistant for ASHA &amp; Anganwadi Workers</title>
+  <meta name="description" content="Voice-first health visit assistant for India's frontline health workers in Kannada, Hindi, and English with plausibility checks, voice readback, and pregnancy/child danger-sign alerts." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar" role="banner">
+    <div class="topbar-inner">
+      <!-- Zone 1: Single-line Brand Wordmark -->
+      <a href="/" class="brand" aria-label="Sahayika Home">
+        <svg class="brand-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect width="28" height="28" rx="8" fill="#0F766E" />
+          <path d="M14 7.2a2.6 2.6 0 0 1 2.6 2.6v4.1a2.6 2.6 0 1 1-5.2 0V9.8A2.6 2.6 0 0 1 14 7.2Z" fill="#FFFFFF" />
+          <path d="M9.2 13.7a4.8 4.8 0 0 0 9.6 0M14 18.5v2.7m-2.6 0h5.2" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="brand-name">Sahayika</span>
+      </a>
+
+      <!-- Zone 2: Language Switcher (Kannada / Hindi / English) -->
+      <nav class="lang-switcher" role="group" aria-label="Language selector">
+        <button type="button" class="lang-btn" data-lang="kn-IN" aria-pressed="false">ಕನ್ನಡ</button>
+        <button type="button" class="lang-btn" data-lang="hi-IN" aria-pressed="false">हिन्दी</button>
+        <button type="button" class="lang-btn active" data-lang="en-IN" aria-pressed="true">English</button>
+      </nav>
+
+      <!-- Zone 3: Single Primary Mode Toggle -->
+      <div class="topbar-action">
+        <button type="button" id="modeToggleBtn" class="mode-toggle-btn" aria-pressed="false">
+          <span id="modeToggleLabel">Supervisor Mode</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-shell" id="mainContent">
+    <!-- Secondary Workspace Toolbar -->
+    <section class="toolbar" aria-label="Workspace tools">
+      <div class="toolbar-title-group">
+        <h1 id="pageTitle" class="page-title">Morning Due List &amp; Voice Visit</h1>
+        <p id="pageSubtitle" class="page-subtitle">Tap a mother or child, press the mic, and speak a 5-second visit note.</p>
+      </div>
+      <div class="toolbar-actions">
+        <button type="button" id="demoPanelToggle" class="tool-btn" aria-expanded="true" aria-controls="demoPanel">
+          <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M7.5 5.5 14.5 10l-7 4.5V5.5Z" fill="currentColor" />
+          </svg>
+          <span data-i18n="demoPanelBtn">Demo Panel</span>
+        </button>
+        <button type="button" id="settingsBtn" class="tool-btn" aria-haspopup="dialog" aria-controls="settingsDialog">
+          <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2Z" stroke="currentColor" stroke-width="1.6" />
+            <path d="M16.2 10c0-.4 0-.7-.1-1l1.7-1.3-1.6-2.8-2 .8a6.2 6.2 0 0 0-1.7-1l-.3-2.1H8.8l-.3 2.1a6.2 6.2 0 0 0-1.7 1l-2-.8-1.6 2.8L4.9 9a5.8 5.8 0 0 0 0 2l-1.7 1.3 1.6 2.8 2-.8a6.2 6.2 0 0 0 1.7 1l.3 2.1h3.4l.3-2.1a6.2 6.2 0 0 0 1.7-1l2 .8 1.6-2.8-1.7-1.3c.1-.3.1-.6.1-1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+          </svg>
+          <span data-i18n="settingsBtn">Settings &amp; AI</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Judge / No-Mic Quick-Test Demo Panel -->
+    <section id="demoPanel" class="demo-panel" aria-label="Simulated voice notes for testing">
+      <div class="demo-panel-header">
+        <div>
+          <h2 class="demo-heading" data-i18n="demoHeading">Simulated Voice Notes (No Microphone Required)</h2>
+          <p class="demo-desc" data-i18n="demoDesc">One-tap sample utterances in Kannada, Hindi, and English to test extraction, plausibility checks, and danger-sign alerts.</p>
+        </div>
+      </div>
+      <div class="demo-grid">
+        <button type="button" class="demo-card" data-sample="kn_normal">
+          <span class="demo-card-title">1. Normal ANC Visit (Kannada)</span>
+          <span class="demo-card-quote">“ಲಕ್ಷ್ಮಿ ಬಾಯಿ 6 ತಿಂಗಳು ಗರ್ಭಿಣಿ, ಬಿಪಿ 120/80, ಹಿಮೋಗ್ಲೋಬಿನ್ 10.8, ತೂಕ 57 ಕೆಜಿ, ಕಬ್ಬಿಣದ ಮಾತ್ರೆ ನೀಡಲಾಗಿದೆ”</span>
+        </button>
+        <button type="button" class="demo-card demo-card-risk" data-sample="hi_high_risk">
+          <span class="demo-card-title">2. High-Risk BP 150/95 + Swelling (Hindi)</span>
+          <span class="demo-card-quote">“Sunita Devi, saat mahine pregnant, BP 150 by 95, pairon mein sujan hai, iron tablets given”</span>
+        </button>
+        <button type="button" class="demo-card demo-card-warn" data-sample="en_mishear_bp15">
+          <span class="demo-card-title">3. Noisy Mishear: BP “15” (Plausibility Alert)</span>
+          <span class="demo-card-quote">“Anitha Gowda, 5 months pregnant, BP 15, weight 52 kg, iron tablets given”</span>
+        </button>
+        <button type="button" class="demo-card" data-sample="en_child_vaccine">
+          <span class="demo-card-title">4. Child Vaccination Visit (English)</span>
+          <span class="demo-card-quote">“Aarav Kumar, Pentavalent vaccine and OPV polio drops given, weight 8.6 kg, consent confirmed”</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Live Notification Toast -->
+    <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Active Human Voice Playback Bar (shown only while speaking or preparing audio) -->
+    <div id="voiceStatusBar" class="voice-status-bar hidden" role="status" aria-live="polite">
+      <div class="voice-status-copy">
+        <svg class="speak-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.2 9.2 0 0 1 0 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span id="voiceStatusText">Speaking…</span>
+      </div>
+      <button type="button" id="stopVoiceBtn" class="voice-stop-btn">Stop Voice</button>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 1: FIELD WORKER MODE (Due List + Voice Visit Capture) -->
+    <!-- ========================================================= -->
+    <section id="fieldWorkerView" class="worker-layout" aria-label="ASHA Field Worker Workspace">
+      <!-- Left Column: Morning Due List -->
+      <div class="panel due-list-panel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" data-i18n="morningDueList">Morning Due List</h2>
+            <p id="dueSummaryText" class="panel-meta">Loading schedule…</p>
+          </div>
+          <button type="button" id="addBeneficiaryBtn" class="secondary-btn">
+            + <span data-i18n="addBeneficiary">Add</span>
+          </button>
+        </div>
+
+        <button type="button" id="readScheduleBtn" class="schedule-speak-btn">
+          <svg class="speak-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9.2 9.2 0 0 1 0 13" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span data-i18n="readScheduleAloud">Read my schedule aloud</span>
+        </button>
+
+        <div id="beneficiaryList" class="beneficiary-list" role="list" aria-label="Scheduled home visits">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+
+      <!-- Right Column: Voice Visit Capture & Confirmation -->
+      <div class="panel voice-panel" id="voiceCapturePanel">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title" data-i18n="speakVisitNote">Speak Visit Note</h2>
+            <p id="selectedBeneficiaryBanner" class="panel-meta">Select a beneficiary or speak their name directly</p>
+          </div>
+          <button type="button" id="clearVisitBtn" class="text-btn hidden" data-i18n="resetVisit">Reset</button>
+        </div>
+
+        <!-- Huge Primary Mic Zone (>= 120px button) -->
+        <div class="mic-stage">
+          <button
+            type="button"
+            id="mainMicBtn"
+            class="mic-button"
+            aria-label="Tap to speak visit note"
+            aria-pressed="false"
+          >
+            <svg class="mic-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <rect x="11" y="4" width="10" height="15" rx="5" fill="currentColor" />
+              <path d="M7 15a9 9 0 0 0 18 0M16 24v4.5M11.5 28.5h9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
+            <span id="micBtnLabel" class="mic-btn-label" data-i18n="tapToSpeak">Tap to Speak</span>
+          </button>
+
+          <div class="mic-telemetry">
+            <div id="listeningStateText" class="listening-state" data-i18n="readyToListen">Ready · Speak in Kannada, Hindi, or English</div>
+            <div class="timer-readout" aria-label="Recording duration">
+              <span data-i18n="durationLabel">Duration:</span>
+              <span id="recordTimer" class="mono-num">0.0 s</span>
+            </div>
+          </div>
+
+          <p id="speechSupportNote" class="speech-note hidden"></p>
+        </div>
+
+        <!-- Live Transcript Display -->
+        <div class="transcript-box" aria-live="polite">
+          <div class="transcript-label-row">
+            <span class="field-kicker" data-i18n="spokenTranscript">Spoken Transcript</span>
+            <span id="engineTag" class="quiet-meta">Gnani Vachana · Prisma v3.0</span>
+          </div>
+          <p id="liveTranscript" class="transcript-text" data-i18n="transcriptPlaceholder">Your spoken visit note will appear here automatically…</p>
+        </div>
+
+        <!-- Live Gemini 3.8 Companion Reply -->
+        <div id="liveAssistantBox" class="live-assistant-box hidden" aria-live="polite">
+          <div class="transcript-label-row">
+            <span class="field-kicker">Sahayika Live Voice</span>
+            <span id="liveVoiceMeta" class="quiet-meta mono-num">gemini-3.8-live</span>
+          </div>
+          <p id="liveAssistantText" class="live-assistant-text"></p>
+        </div>
+
+        <!-- High-Contrast Crimson Danger-Sign Alert Banner -->
+        <div id="dangerBanner" class="danger-banner hidden" role="alert">
+          <div class="danger-banner-top">
+            <div class="danger-heading-wrap">
+              <svg class="alert-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3 2.5 20h19L12 3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+                <path d="M12 9.5v4.5M12 17.2h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+              <strong data-i18n="dangerSignDetected">Danger Sign Detected — Immediate Action Needed</strong>
+            </div>
+            <button type="button" id="repeatAlertBtn" class="danger-speak-btn" data-i18n="speakAlert">Speak Alert</button>
+          </div>
+          <ul id="dangerSignList" class="danger-list"></ul>
+          <p class="danger-followup-note" data-i18n="autoFollowupNote">Saving this visit will automatically schedule a 48-hour high-risk follow-up on your Morning Due List.</p>
+        </div>
+
+        <!-- Amber Plausibility Warning Banner (e.g., BP = 15) -->
+        <div id="plausibilityBanner" class="plausibility-banner hidden" role="alert">
+          <div class="plausibility-head">
+            <svg class="alert-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2" />
+              <path d="M12 7.5v5.5M12 16.5h.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+            <strong data-i18n="plausibilityTitle">Unlikely Number Detected — Please Check Before Saving</strong>
+          </div>
+          <ul id="plausibilityList" class="plausibility-list"></ul>
+
+          <!-- Focused single-field re-speak & quick correction controls -->
+          <div class="correction-bar">
+            <button type="button" id="respeakFieldBtn" class="amber-action-btn">
+              <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <rect x="7" y="2.5" width="6" height="9.5" rx="3" fill="currentColor" />
+                <path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <span id="respeakFieldLabel" data-i18n="respeakValue">Re-speak Value by Voice</span>
+            </button>
+
+            <div id="quickFixControls" class="quick-fix-row">
+              <!-- Dynamically rendered inputs for the flagged field (e.g. Systolic / Diastolic) -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Structured Extracted Visit Form (Read-First Display) -->
+        <div id="extractedSection" class="extracted-section hidden">
+          <div class="section-head-row">
+            <h3 class="subsection-title" data-i18n="extractedDetails">Extracted Visit Details</h3>
+            <span id="confidenceText" class="quiet-meta mono-num"></span>
+          </div>
+
+          <div class="vitals-grid">
+            <div class="vital-cell" id="cellBeneficiary">
+              <span class="vital-label" data-i18n="fieldBeneficiary">Beneficiary</span>
+              <span class="vital-value" id="valBeneficiary">—</span>
+            </div>
+            <div class="vital-cell" id="cellVisitType">
+              <span class="vital-label" data-i18n="fieldVisitType">Visit Type</span>
+              <span class="vital-value" id="valVisitType">—</span>
+            </div>
+            <div class="vital-cell" id="cellBP">
+              <span class="vital-label" data-i18n="fieldBP">Blood Pressure</span>
+              <span class="vital-value mono-num" id="valBP">Not mentioned</span>
+            </div>
+            <div class="vital-cell" id="cellHb">
+              <span class="vital-label" data-i18n="fieldHb">Hemoglobin</span>
+              <span class="vital-value mono-num" id="valHb">Not mentioned</span>
+            </div>
+            <div class="vital-cell" id="cellWeight">
+              <span class="vital-label" data-i18n="fieldWeight">Weight</span>
+              <span class="vital-value mono-num" id="valWeight">Not mentioned</span>
+            </div>
+            <div class="vital-cell" id="cellGestation">
+              <span class="vital-label" data-i18n="fieldGestation">Pregnancy Month</span>
+              <span class="vital-value mono-num" id="valGestation">—</span>
+            </div>
+            <div class="vital-cell vital-cell-wide" id="cellSymptoms">
+              <span class="vital-label" data-i18n="fieldSymptoms">Symptoms &amp; Observations</span>
+              <span class="vital-value" id="valSymptoms">None reported</span>
+            </div>
+            <div class="vital-cell vital-cell-wide" id="cellInterventions">
+              <span class="vital-label" data-i18n="fieldInterventions">Vaccines &amp; Supplements Given</span>
+              <span class="vital-value" id="valInterventions">None recorded</span>
+            </div>
+          </div>
+
+          <!-- Voice Readback Box -->
+          <div class="readback-card">
+            <div class="readback-header">
+              <span class="field-kicker" data-i18n="voiceReadback">Voice Readback Confirmation</span>
+              <div class="readback-btns">
+                <button type="button" id="playReadbackBtn" class="mini-action-btn" data-i18n="readAloud">Read Aloud</button>
+                <button type="button" id="voiceConfirmBtn" class="mini-action-btn" data-i18n="sayYesOrNo">Voice Yes / No</button>
+              </div>
+            </div>
+            <p id="readbackText" class="readback-text"></p>
+          </div>
+
+          <!-- Mandatory Beneficiary Consent Confirmation -->
+          <label class="consent-box" for="consentCheckbox">
+            <input type="checkbox" id="consentCheckbox" class="consent-input" />
+            <span class="consent-copy">
+              <strong data-i18n="consentLabel">Beneficiary consent confirmed</strong>
+              <span class="consent-sub" data-i18n="consentSub">Mother or guardian gave verbal permission to record this visit. Timestamp is saved automatically.</span>
+            </span>
+          </label>
+
+          <!-- Huge Confirm / Re-record Action Buttons (>= 64px height) -->
+          <div class="confirm-actions">
+            <button type="button" id="saveVisitBtn" class="confirm-yes-btn">
+              <svg class="btn-icon-lg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span data-i18n="yesSave">Yes, Save Visit</span>
+            </button>
+            <button type="button" id="rerecordBtn" class="confirm-no-btn">
+              <svg class="btn-icon-lg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 12a8 8 0 1 1 2.3 5.6M4 12V7m0 5h5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <span data-i18n="noRerecord">No, Re-record</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- VIEW 2: SUPERVISOR / HEALTH OFFICER MODE                  -->
+    <!-- ========================================================= -->
+    <section id="supervisorView" class="supervisor-view hidden" aria-label="Supervisor and Health Officer Dashboard">
+      <!-- 4 Pilot KPI Cards -->
+      <div class="kpi-grid" aria-label="Pilot KPI Metrics">
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiAvgTime">Avg Time to Record</div>
+          <div class="kpi-value mono-num" id="kpiAvgSeconds">—</div>
+          <div class="kpi-target" id="kpiAvgStatus">Target &lt; 60 s</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiSameDay">Same-Day Recording</div>
+          <div class="kpi-value mono-num" id="kpiSameDayPct">—</div>
+          <div class="kpi-target" id="kpiSameDayStatus">Target ≥ 90%</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiFollowup48h">48h High-Risk Follow-Up</div>
+          <div class="kpi-value mono-num" id="kpiFollowupPct">—</div>
+          <div class="kpi-target" id="kpiFollowupStatus">Target ≥ 80%</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label" data-i18n="kpiAccuracy">Record Accuracy</div>
+          <div class="kpi-value mono-num" id="kpiAccuracyPct">—</div>
+          <div class="kpi-target" id="kpiAccuracyStatus">Target ≥ 95%</div>
+        </article>
+      </div>
+
+      <!-- Audit & Export Controls -->
+      <div class="panel audit-panel">
+        <div class="audit-toolbar">
+          <div class="filter-group" role="group" aria-label="Filter visits by risk level">
+            <button type="button" class="filter-btn active" data-risk="all">All Visits</button>
+            <button type="button" class="filter-btn" data-risk="high">High Risk</button>
+            <button type="button" class="filter-btn" data-risk="moderate">Moderate</button>
+            <button type="button" class="filter-btn" data-risk="normal">Normal</button>
+          </div>
+          <a href="/api/export/csv" id="exportCsvBtn" class="primary-link-btn" download="sahayika_visits_export.csv">
+            <svg class="btn-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 3v9.5m0 0-3.5-3.5M10 12.5l3.5-3.5M4 15.5h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span data-i18n="exportCsv">Export CSV</span>
+          </a>
+        </div>
+
+        <div id="auditVisitsList" class="audit-list">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add Beneficiary Dialog -->
+  <dialog id="addBeneficiaryDialog" class="modal-dialog" aria-labelledby="addBenHeading">
+    <form id="addBeneficiaryForm" class="modal-form" method="dialog">
+      <div class="modal-head">
+        <h2 id="addBenHeading" class="modal-title" data-i18n="addBeneficiaryTitle">Add New Beneficiary</h2>
+        <button type="button" class="modal-close-btn" data-close-dialog="addBeneficiaryDialog" aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>Full Name *</span>
+          <input type="text" id="newBenName" required placeholder="e.g. Radha Devi" />
+        </label>
+        <label class="form-field">
+          <span>Category</span>
+          <select id="newBenCategory">
+            <option value="Pregnant Mother">Pregnant Mother</option>
+            <option value="Postnatal Mother">Postnatal Mother</option>
+            <option value="Child">Child</option>
+          </select>
+        </label>
+        <label class="form-field">
+          <span>Age / Stage</span>
+          <input type="text" id="newBenAge" placeholder="e.g. 24 yrs · 6 mo pregnant" value="25 yrs" />
+        </label>
+        <label class="form-field">
+          <span>Ward / Hamlet</span>
+          <input type="text" id="newBenWard" placeholder="e.g. Ward 2" value="Ward 1" />
+        </label>
+        <label class="form-field">
+          <span>Scheduled Visit Type</span>
+          <select id="newBenVisitType">
+            <option value="ANC">ANC</option>
+            <option value="PNC">PNC</option>
+            <option value="Immunization">Immunization</option>
+            <option value="Child Growth">Child Growth</option>
+          </select>
+        </label>
+        <label class="form-field">
+          <span>Gestation Months (if ANC)</span>
+          <input type="number" id="newBenGestation" min="1" max="10" placeholder="e.g. 6" />
+        </label>
+      </div>
+      <label class="form-field">
+        <span>Visit Note</span>
+        <input type="text" id="newBenNote" placeholder="e.g. ANC Checkup · BP and IFA tablets due" value="Scheduled home visit due today" />
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="secondary-btn" data-close-dialog="addBeneficiaryDialog">Cancel</button>
+        <button type="submit" class="primary-btn">Save Beneficiary</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Settings & Optional AI Key Status Dialog -->
+  <dialog id="settingsDialog" class="modal-dialog" aria-labelledby="settingsHeading">
+    <div class="modal-form">
+      <div class="modal-head">
+        <h2 id="settingsHeading" class="modal-title">Settings &amp; Optional AI Engine</h2>
+        <button type="button" class="modal-close-btn" data-close-dialog="settingsDialog" aria-label="Close">✕</button>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-subhead">Human Indian Voice (Gnani AI Vachana &amp; Gemini Live)</h3>
+        <p id="aiStatusMessage" class="settings-note">Checking configuration…</p>
+        <div class="voice-test-row">
+          <label class="form-field voice-select-field" for="voicePersonaSelect">
+            <span>Indian Voice Persona</span>
+            <select id="voicePersonaSelect">
+              <option value="Shivani">Shivani — Warm &amp; Empathetic (Default)</option>
+              <option value="Lakshmi">Lakshmi — Natural South Indian</option>
+              <option value="Kalpana">Kalpana — Clear Conversational</option>
+              <option value="Shruthi">Shruthi — Calm &amp; Steady</option>
+              <option value="Sneha">Sneha — Bright &amp; Friendly</option>
+              <option value="Manjunath">Manjunath — Clear Male Voice</option>
+            </select>
+          </label>
+          <button type="button" id="testVoiceBtn" class="secondary-btn">Test Voice</button>
+        </div>
+        <dl class="settings-dl">
+          <div class="settings-row">
+            <dt>Active Voice Engine</dt>
+            <dd id="settingVoiceEngine" class="mono-num">—</dd>
+          </div>
+          <div class="settings-row">
+            <dt>Active Parser Engine</dt>
+            <dd id="settingActiveEngine" class="mono-num">—</dd>
+          </div>
+          <div class="settings-row">
+            <dt>GNANI_API_KEY</dt>
+            <dd id="settingGnaniStatus" class="mono-num">key not set</dd>
+          </div>
+          <div class="settings-row">
+            <dt>GEMINI_API_KEY</dt>
+            <dd id="settingGeminiStatus" class="mono-num">key not set</dd>
+          </div>
+          <div class="settings-row">
+            <dt>SPEECH_API_KEY</dt>
+            <dd id="settingSpeechStatus" class="mono-num">key not set</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="settings-section">
+        <h3 class="settings-subhead">Clinical Danger-Sign Thresholds (Configurable via Env)</h3>
+        <dl class="settings-dl">
+          <div class="settings-row">
+            <dt>High Systolic BP (BP_HIGH_SYSTOLIC)</dt>
+            <dd id="settingBpSys" class="mono-num">140 mmHg</dd>
+          </div>
+          <div class="settings-row">
+            <dt>High Diastolic BP (BP_HIGH_DIASTOLIC)</dt>
+            <dd id="settingBpDia" class="mono-num">90 mmHg</dd>
+          </div>
+          <div class="settings-row">
+            <dt>Low Hemoglobin (HB_LOW_THRESHOLD)</dt>
+            <dd id="settingHbLow" class="mono-num">7.0 g/dL</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="primary-btn" data-close-dialog="settingsDialog">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="disclaimer-footer" role="contentinfo">
+    <p data-i18n="footerDisclaimer">
+      Prototype. Records and flags only — does not diagnose, does not replace a doctor, and is not connected to official government systems.
+    </p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
