@@ -41,9 +41,8 @@ See `.env.example` for every supported setting:
 | `BP_HIGH_SYSTOLIC` | `140` | Systolic BP threshold (mmHg) triggering high-risk danger flag |
 | `BP_HIGH_DIASTOLIC` | `90` | Diastolic BP threshold (mmHg) triggering high-risk danger flag |
 | `HB_LOW_THRESHOLD` | `7.0` | Hemoglobin threshold (g/dL) triggering severe-anemia danger flag |
-| `GNANI_API_KEY` | *(empty)* | Optional Gnani AI Vachana API key (`vach_...`) for Indian multilingual Prisma v3.0 STT + Timbre v3.0 TTS. When unset, Settings displays `"key not set"` |
+| `GNANI_API_KEY` | *(empty)* | Optional Gnani AI Vachana API key (`vach_...`) for Indian multilingual Prisma v3.0 STT + Timbre v3.0 TTS. When unset, Settings displays `"key not set"` and uses built-in zero-key browser fallback |
 | `VACHANA_API_KEY` | *(empty)* | Optional alias for `GNANI_API_KEY` |
-| `GEMINI_API_KEY` | *(empty)* | Optional Gemini API key (`gemini-3.8-live` / `gemini-3.8-flash-lite-tts`). When unset, Settings displays `"key not set"` and uses the built-in parser |
 | `SPEECH_API_KEY` | *(empty)* | Optional speech key (also accepts a `vach_`-prefixed Gnani key). When unset, Settings displays `"key not set"` |
 | `PYTHON_BRIDGE_PORT` | `8001` | Optional local Python bridge port when running the Node/TS dev server (`npm run dev`) |
 | `PYTHON_BIN` | *(auto)* | Optional Python binary override for the Node/TS dev server (`python` on Windows, `python3` on Linux/macOS) |
@@ -92,9 +91,9 @@ tests/
 - `POST /api/visits/{id}/followup` — Mark 48-hour high-risk follow-up completed
 - `GET /api/metrics` — Live 4 pilot KPIs (`avg_record_seconds`, `same_day_pct`, `followup_48h_pct`, `accuracy_pct`)
 - `GET /api/export/csv` — Download visits as CSV for manual government portal upload
-- `POST /api/tts` — Server-side natural Indian human voice synthesis preferring **Gnani AI Vachana** (`timbre-v3.0` with `timbre-v2.5` fallback) when `GNANI_API_KEY` is configured, else Gemini 3.8 TTS; returns HTTP 503 `"key not set"` when no voice key is configured (frontend automatically runs in Zero-Key browser `speechSynthesis` mode when no voice key is set)
+- `POST /api/tts` — Server-side natural Indian human voice synthesis via **Gnani AI Vachana** (`timbre-v3.0` with `timbre-v2.5` fallback) when `GNANI_API_KEY` is configured; returns HTTP 503 `"key not set"` when unset (frontend automatically runs in Zero-Key browser `speechSynthesis` mode when no voice key is set)
 - `POST /api/stt` — Server-side multilingual Indian Speech-to-Text via **Gnani AI Vachana Prisma v3.0** (`prisma-v3.0`, Kannada/Hindi/English WAV transcription)
-- `GET /api/live/status` & `GET /api/tts/status` — Active voice provider status and selectable Indian voice personas (`Shivani`, `Lakshmi`, `Kalpana`, `Shruthi`, `Sneha`, `Manjunath`)
+- `GET /api/live/status` & `GET /api/tts/status` — Active Gnani voice provider status and selectable Indian voice personas (`Shivani`, `Lakshmi`, `Kalpana`, `Shruthi`, `Sneha`, `Manjunath`)
 
 ---
 

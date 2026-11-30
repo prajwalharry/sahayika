@@ -5,7 +5,7 @@ services:
     ports:
       - "${PORT:-3000}:3000"
     environment:
-      PORT: "${PORT:-3000}"
+      PORT: "3000"
       DATA_DIR: "${DATA_DIR:-/code/data}"
       DEFAULT_LANGUAGE: "${DEFAULT_LANGUAGE:-en-IN}"
       BP_HIGH_SYSTOLIC: "${BP_HIGH_SYSTOLIC:-140}"
@@ -13,7 +13,6 @@ services:
       HB_LOW_THRESHOLD: "${HB_LOW_THRESHOLD:-7.0}"
       GNANI_API_KEY: "${GNANI_API_KEY:-}"
       VACHANA_API_KEY: "${VACHANA_API_KEY:-}"
-      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       SPEECH_API_KEY: "${SPEECH_API_KEY:-}"
     volumes:
       - ./data:/code/data

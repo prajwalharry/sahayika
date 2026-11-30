@@ -4,21 +4,13 @@ import path from 'path';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import http from 'http';
 import {
-  ALLOWED_VOICES,
-  GEMINI_TTS_MODEL,
-  isGeminiKeyConfigured,
-  synthesizeHumanSpeech,
-  TtsKeyNotSetError,
-  type SpeechTone,
-} from './server/geminiTts';
-import { attachGeminiLiveServer, getLiveStatusSnapshot } from './server/geminiLive';
-import {
   getGnaniStatusSnapshot,
   GnaniApiError,
   GnaniKeyNotSetError,
   isGnaniKeyConfigured,
   synthesizeGnaniSpeech,
   transcribeGnaniSpeech,
+  type SpeechTone,
 } from './server/gnaniVoice';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -113,10 +105,9 @@ async function main() {
   await startPythonBridge();
 
   const app = express();
-
   let lastVoiceError: { code: string; detail: string } | null = null;
 
-  // Natural human-like voice synthesis: prefers Gnani AI Vachana (Timbre v3.0/v2.5) when GNANI_API_KEY is set, else Gemini 3.8 TTS
+  // Natural human-like Indian voice synthesis via Gnani AI Vachana (Timbre v3.0 / v2.5)
   app.post('/api/tts', express.json({ limit: '64kb' }), async (req, res) => {
     const body = (req.body || {}) as {
       text?: string;
@@ -131,57 +122,12 @@ async function main() {
       return;
     }
 
-    if (isGnaniKeyConfigured()) {
-      try {
-        const result = await synthesizeGnaniSpeech({
-          text: text.slice(0, 1200),
-          language: body.language || 'en-IN',
-          tone: body.tone || 'readback',
-          voiceName: body.voiceName || 'Shivani',
-        });
-
-        lastVoiceError = null;
-        res.status(200);
-        res.setHeader('Content-Type', result.mimeType);
-        res.setHeader('Content-Length', String(result.audioBuffer.length));
-        res.setHeader('Cache-Control', 'no-store');
-        res.setHeader('X-TTS-Provider', result.provider);
-        res.setHeader('X-TTS-Engine', result.model);
-        res.setHeader('X-TTS-Voice', result.voiceName);
-        res.setHeader('X-TTS-Cached', String(result.cached));
-        res.send(result.audioBuffer);
-        return;
-      } catch (err) {
-        if (err instanceof GnaniApiError) {
-          lastVoiceError = { code: err.code, detail: err.message };
-          console.warn(`[sahayika-tts] Gnani Vachana TTS (${err.code}):`, err.message);
-          res.status(err.statusCode).json({
-            code: err.code,
-            detail: err.message,
-            provider: 'gnani-vachana',
-            fallback: false,
-          });
-          return;
-        }
-        const msg = err instanceof Error ? err.message : 'Gnani TTS synthesis failed';
-        lastVoiceError = { code: 'GNANI_UPSTREAM_ERROR', detail: msg };
-        console.warn('[sahayika-tts] Gnani Vachana TTS error:', msg);
-        res.status(502).json({
-          code: 'GNANI_UPSTREAM_ERROR',
-          detail: msg,
-          provider: 'gnani-vachana',
-          fallback: false,
-        });
-        return;
-      }
-    }
-
     try {
-      const result = await synthesizeHumanSpeech({
+      const result = await synthesizeGnaniSpeech({
         text: text.slice(0, 1200),
         language: body.language || 'en-IN',
         tone: body.tone || 'readback',
-        voiceName: body.voiceName || 'Kore',
+        voiceName: body.voiceName || 'Shivani',
       });
 
       lastVoiceError = null;
@@ -189,53 +135,40 @@ async function main() {
       res.setHeader('Content-Type', result.mimeType);
       res.setHeader('Content-Length', String(result.audioBuffer.length));
       res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('X-TTS-Provider', 'gemini-tts');
+      res.setHeader('X-TTS-Provider', result.provider);
       res.setHeader('X-TTS-Engine', result.model);
       res.setHeader('X-TTS-Voice', result.voiceName);
       res.setHeader('X-TTS-Cached', String(result.cached));
       res.send(result.audioBuffer);
     } catch (err) {
-      if (err instanceof TtsKeyNotSetError) {
+      if (err instanceof GnaniKeyNotSetError) {
         lastVoiceError = { code: 'KEY_NOT_SET', detail: 'key not set' };
         res.status(503).json({
           code: 'KEY_NOT_SET',
           detail: 'key not set',
+          provider: 'gnani-vachana',
           fallback: false,
         });
         return;
       }
-      const message = err instanceof Error ? err.message : 'Speech synthesis failed';
-
-      if (/PERMISSION_DENIED|403|billing|free tier is not available/i.test(message)) {
-        const detail =
-          'Gemini API key requires billing/permission for this project. Add GNANI_API_KEY (or a billing-enabled GEMINI_API_KEY) in Settings > Secrets.';
-        lastVoiceError = { code: 'PERMISSION_DENIED', detail };
-        console.warn('[sahayika-tts] Gemini TTS requires billing-enabled API key (403 PERMISSION_DENIED).');
-        res.status(403).json({
-          code: 'PERMISSION_DENIED',
-          detail,
+      if (err instanceof GnaniApiError) {
+        lastVoiceError = { code: err.code, detail: err.message };
+        console.warn(`[sahayika-tts] Gnani Vachana TTS (${err.code}):`, err.message);
+        res.status(err.statusCode).json({
+          code: err.code,
+          detail: err.message,
+          provider: 'gnani-vachana',
           fallback: false,
         });
         return;
       }
-
-      if (/API_KEY_INVALID|invalid api key|400/i.test(message)) {
-        const detail = 'Invalid Gemini API key. Check GEMINI_API_KEY or GNANI_API_KEY in Settings > Secrets.';
-        lastVoiceError = { code: 'API_KEY_INVALID', detail };
-        console.warn('[sahayika-tts] Invalid Gemini API key (400 API_KEY_INVALID).');
-        res.status(400).json({
-          code: 'API_KEY_INVALID',
-          detail,
-          fallback: false,
-        });
-        return;
-      }
-
-      lastVoiceError = { code: 'TTS_UPSTREAM_ERROR', detail: message };
-      console.warn('[sahayika-tts] Gemini TTS upstream error:', message);
+      const msg = err instanceof Error ? err.message : 'Gnani TTS synthesis failed';
+      lastVoiceError = { code: 'GNANI_UPSTREAM_ERROR', detail: msg };
+      console.warn('[sahayika-tts] Gnani Vachana TTS error:', msg);
       res.status(502).json({
-        code: 'TTS_UPSTREAM_ERROR',
-        detail: message,
+        code: 'GNANI_UPSTREAM_ERROR',
+        detail: msg,
+        provider: 'gnani-vachana',
         fallback: false,
       });
     }
@@ -281,7 +214,7 @@ async function main() {
         lastVoiceError = { code: 'KEY_NOT_SET', detail: 'key not set' };
         res.status(503).json({
           code: 'KEY_NOT_SET',
-          detail: 'GNANI_API_KEY not set. Add GNANI_API_KEY in Settings > Secrets.',
+          detail: 'key not set',
         });
         return;
       }
@@ -301,47 +234,37 @@ async function main() {
     }
   });
 
-  // Expose live voice & STT/TTS capabilities metadata
+  // Expose Gnani AI Vachana voice capabilities metadata
   app.get('/api/live/status', (_req, res) => {
     const gnani = getGnaniStatusSnapshot();
-    const gemini = getLiveStatusSnapshot();
-    const activeProvider = gnani.available
-      ? 'gnani-vachana'
-      : gemini.available
-        ? 'gemini-live'
-        : 'none';
-
     res.json({
-      available: gnani.available || gemini.available,
-      active_provider: activeProvider,
-      model: gnani.available ? `${gnani.stt_model} + ${gnani.tts_model}` : gemini.model,
-      ws_path: gemini.ws_path,
+      available: gnani.available,
+      active_provider: gnani.available ? 'gnani-vachana' : 'none',
+      model: `${gnani.stt_model} + ${gnani.tts_model}`,
       stt_path: '/api/stt',
       tts_path: '/api/tts',
-      status: gnani.available || gemini.available ? 'configured' : 'key not set',
-      default_voice: gnani.available ? gnani.default_voice : gemini.default_voice,
-      voices: gnani.available ? gnani.voices : gemini.voices,
+      status: gnani.available ? 'configured' : 'key not set',
+      default_voice: gnani.default_voice,
+      voices: gnani.voices,
       gnani,
-      gemini,
       last_error: lastVoiceError,
     });
   });
 
-  // Expose voice capabilities metadata for the Settings dialog
+  // Expose TTS voice capabilities metadata for the Settings dialog
   app.get('/api/tts/status', (_req, res) => {
     const gnani = getGnaniStatusSnapshot();
-    const geminiConfigured = isGeminiKeyConfigured();
+    const configured = isGnaniKeyConfigured();
     res.json({
-      available: gnani.available || geminiConfigured,
-      active_provider: gnani.available ? 'gnani-vachana' : geminiConfigured ? 'gemini-tts' : 'none',
-      model: gnani.available ? gnani.tts_model : GEMINI_TTS_MODEL,
-      live_model: getLiveStatusSnapshot().model,
-      live_ws_path: getLiveStatusSnapshot().ws_path,
-      status: gnani.available || geminiConfigured ? 'configured' : 'key not set',
+      available: configured,
+      active_provider: configured ? 'gnani-vachana' : 'none',
+      model: gnani.tts_model,
+      stt_model: gnani.stt_model,
+      status: configured ? 'configured' : 'key not set',
       gnani,
       last_error: lastVoiceError,
-      default_voice: gnani.available ? gnani.default_voice : 'Kore',
-      voices: gnani.available ? gnani.voices : ALLOWED_VOICES,
+      default_voice: gnani.default_voice,
+      voices: gnani.voices,
     });
   });
 
@@ -354,11 +277,8 @@ async function main() {
     res.sendFile(path.join(STATIC_DIR, 'index.html'));
   });
 
-  const httpServer = http.createServer(app);
-  attachGeminiLiveServer(httpServer);
-
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Sahayika preview server running on http://0.0.0.0:${PORT} (Gemini Live WS on /api/live)`);
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Sahayika server running on http://0.0.0.0:${PORT} (Gnani AI Vachana voice engine)`);
   });
 }
 

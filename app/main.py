@@ -17,13 +17,11 @@ from pydantic import BaseModel, Field
 import base64
 
 from app.service import (
-    GEMINI_TTS_MODEL,
     GnaniApiError,
     audit_visit,
     complete_followup,
     create_beneficiary,
     export_visits_csv,
-    get_gnani_api_key,
     get_pilot_metrics,
     get_system_settings,
     handle_parse_request,
@@ -32,7 +30,6 @@ from app.service import (
     list_beneficiaries,
     list_visits,
     load_local_env,
-    synthesize_gemini_tts,
     synthesize_gnani_tts,
     transcribe_gnani_stt,
 )
@@ -131,66 +128,25 @@ def api_tts_status() -> Dict[str, Any]:
 
 @app.get("/api/live/status")
 def api_live_status() -> Dict[str, Any]:
-    settings = get_system_settings()
-    tts = settings["voice_tts"]
+    tts = get_system_settings()["voice_tts"]
     gnani = tts.get("gnani", {})
-    gemini_status = settings["optional_ai"]["gemini_api_key_status"]
     return {
         "available": tts["available"],
-        "active_provider": "gnani-vachana" if gnani.get("available") else tts.get("provider", "none"),
-        "model": f"{gnani.get('stt_model', 'prisma-v3.0')} + {gnani.get('tts_model', 'timbre-v3.0')}"
-        if gnani.get("available")
-        else tts["model"],
+        "active_provider": "gnani-vachana" if gnani.get("available") else "none",
+        "model": f"{gnani.get('stt_model', 'prisma-v3.0')} + {gnani.get('tts_model', 'timbre-v3.0')}",
         "stt_path": "/api/stt",
         "tts_path": "/api/tts",
         "status": tts["status"],
         "default_voice": tts["default_voice"],
         "voices": tts["voices"],
         "gnani": gnani,
-        "gemini": {
-            "available": gemini_status == "configured",
-            "status": gemini_status,
-        },
     }
 
 
 @app.post("/api/tts")
 def api_tts(payload: TtsPayload) -> Response:
-    if get_gnani_api_key():
-        try:
-            wav_bytes, mime_type, safe_voice, model = synthesize_gnani_tts(
-                text=payload.text,
-                language=payload.language,
-                tone=payload.tone,
-                voice_name=payload.voiceName,
-            )
-            return Response(
-                content=wav_bytes,
-                media_type=mime_type,
-                headers={
-                    "X-TTS-Provider": "gnani-vachana",
-                    "X-TTS-Engine": model,
-                    "X-TTS-Voice": safe_voice,
-                    "Cache-Control": "no-store",
-                },
-            )
-        except GnaniApiError as exc:
-            return JSONResponse(
-                status_code=exc.status_code,
-                content={
-                    "code": exc.code,
-                    "detail": str(exc),
-                    "provider": "gnani-vachana",
-                    "fallback": False,
-                },
-            )
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except RuntimeError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-
     try:
-        wav_bytes, mime_type, safe_voice = synthesize_gemini_tts(
+        wav_bytes, mime_type, safe_voice, model = synthesize_gnani_tts(
             text=payload.text,
             language=payload.language,
             tone=payload.tone,
@@ -200,14 +156,32 @@ def api_tts(payload: TtsPayload) -> Response:
             content=wav_bytes,
             media_type=mime_type,
             headers={
-                "X-TTS-Provider": "gemini-tts",
-                "X-TTS-Engine": GEMINI_TTS_MODEL,
+                "X-TTS-Provider": "gnani-vachana",
+                "X-TTS-Engine": model,
                 "X-TTS-Voice": safe_voice,
                 "Cache-Control": "no-store",
             },
         )
     except PermissionError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        return JSONResponse(
+            status_code=503,
+            content={
+                "code": "KEY_NOT_SET",
+                "detail": str(exc),
+                "provider": "gnani-vachana",
+                "fallback": False,
+            },
+        )
+    except GnaniApiError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "code": exc.code,
+                "detail": str(exc),
+                "provider": "gnani-vachana",
+                "fallback": False,
+            },
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except RuntimeError as exc:

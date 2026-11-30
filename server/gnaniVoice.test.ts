@@ -23,7 +23,7 @@ test('getGnaniApiKey resolves GNANI_API_KEY, VACHANA_API_KEY, or vach_-prefixed 
   assert.equal(isGnaniKeyConfigured({ GNANI_API_KEY: 'MY_GNANI_API_KEY' }), false);
 });
 
-test('sanitizeGnaniVoice preserves valid Indian voices and maps legacy Gemini names cleanly', () => {
+test('sanitizeGnaniVoice preserves valid Indian voices and maps legacy names cleanly', () => {
   assert.equal(sanitizeGnaniVoice('Lakshmi'), 'Lakshmi');
   assert.equal(sanitizeGnaniVoice('Shivani'), 'Shivani');
   assert.equal(sanitizeGnaniVoice('Kore'), 'Shivani');

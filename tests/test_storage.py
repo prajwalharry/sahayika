@@ -119,20 +119,17 @@ class TestStorageAndKPIs(unittest.TestCase):
     def test_missing_api_keys_report_key_not_set(self):
         old_gn = os.environ.pop("GNANI_API_KEY", None)
         old_va = os.environ.pop("VACHANA_API_KEY", None)
-        old_g = os.environ.pop("GEMINI_API_KEY", None)
         old_s = os.environ.pop("SPEECH_API_KEY", None)
         try:
             settings = get_system_settings()
             self.assertEqual(settings["optional_ai"]["gnani_api_key_status"], "key not set")
-            self.assertEqual(settings["optional_ai"]["gemini_api_key_status"], "key not set")
             self.assertEqual(settings["optional_ai"]["speech_api_key_status"], "key not set")
+            self.assertEqual(settings["voice_tts"]["status"], "key not set")
         finally:
             if old_gn is not None:
                 os.environ["GNANI_API_KEY"] = old_gn
             if old_va is not None:
                 os.environ["VACHANA_API_KEY"] = old_va
-            if old_g is not None:
-                os.environ["GEMINI_API_KEY"] = old_g
             if old_s is not None:
                 os.environ["SPEECH_API_KEY"] = old_s
 

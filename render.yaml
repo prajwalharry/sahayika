@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: sahayika
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "3000"
+      - key: DEFAULT_LANGUAGE
+        value: "en-IN"
+      - key: BP_HIGH_SYSTOLIC
+        value: "140"
+      - key: BP_HIGH_DIASTOLIC
+        value: "90"
+      - key: HB_LOW_THRESHOLD
+        value: "7.0"
+      - key: GNANI_API_KEY
+        sync: false

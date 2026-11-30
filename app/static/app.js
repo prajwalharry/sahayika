@@ -254,20 +254,17 @@
     speechLang: getSavedLanguage(),
     mode: "worker", // "worker" | "supervisor"
     voiceName: getSavedVoice(),
-    activeVoiceProvider: "gnani-vachana", // "gnani-vachana" | "gemini-live" | "gemini-tts" | "none"
-    liveWsAvailable: false,
+    activeVoiceProvider: "gnani-vachana", // "gnani-vachana" | "none"
     browserRecognition: null,
-    geminiVoiceAvailable: true,
-    geminiVoiceBlockedCode: "",
-    geminiVoiceErrorReason: "",
+    gnaniVoiceAvailable: true,
+    gnaniVoiceBlockedCode: "",
+    gnaniVoiceErrorReason: "",
     activeAudio: null,
     activeAudioUrl: null,
     ttsAbortController: null,
-    // Gnani Vachana 16kHz PCM WAV capture buffer
+    // Gnani Vachana 16kHz PCM WAV capture state
     gnaniPcmChunks: [],
     gnaniRecordingActive: false,
-    // Gemini 3.8 Live WebSocket + Web Audio PCM state (16kHz in / 24kHz out)
-    liveWs: null,
     liveMode: "visit", // "visit" | "respeak" | "confirm"
     liveRespeakField: null,
     liveMicStream: null,
@@ -275,12 +272,7 @@
     liveSourceNode: null,
     liveProcessorNode: null,
     liveMuteGainNode: null,
-    liveOutputCtx: null,
-    liveNextStartTime: 0,
-    liveOutputSources: [],
     liveInputBuffer: "",
-    liveOutputBuffer: "",
-    liveSpokeAudioInTurn: false,
     beneficiaries: [],
     selectedBeneficiaryId: null,
     visits: [],
@@ -328,9 +320,6 @@
     speechSupportNote: document.getElementById("speechSupportNote"),
     liveTranscript: document.getElementById("liveTranscript"),
     engineTag: document.getElementById("engineTag"),
-    liveAssistantBox: document.getElementById("liveAssistantBox"),
-    liveVoiceMeta: document.getElementById("liveVoiceMeta"),
-    liveAssistantText: document.getElementById("liveAssistantText"),
 
     dangerBanner: document.getElementById("dangerBanner"),
     dangerSignList: document.getElementById("dangerSignList"),
@@ -383,7 +372,6 @@
     settingVoiceEngine: document.getElementById("settingVoiceEngine"),
     settingActiveEngine: document.getElementById("settingActiveEngine"),
     settingGnaniStatus: document.getElementById("settingGnaniStatus"),
-    settingGeminiStatus: document.getElementById("settingGeminiStatus"),
     settingSpeechStatus: document.getElementById("settingSpeechStatus"),
     settingBpSys: document.getElementById("settingBpSys"),
     settingBpDia: document.getElementById("settingBpDia"),
@@ -405,7 +393,7 @@
     }, 5000);
   }
 
-  /* ======================== GEMINI 3.8 LIVE & TTS VOICE ENGINE (NO BROWSER ROBOT VOICE) ======================== */
+  /* ======================== GNANI AI VACHANA & ZERO-KEY VOICE ENGINE ======================== */
   function hideVoiceBar() {
     el.voiceStatusBar.classList.add("hidden");
   }
@@ -413,23 +401,6 @@
   function showVoiceBar(label) {
     el.voiceStatusText.textContent = label;
     el.voiceStatusBar.classList.remove("hidden");
-  }
-
-  function clearLivePlaybackQueue() {
-    for (const src of state.liveOutputSources) {
-      try {
-        src.stop();
-        src.disconnect();
-      } catch (_err) {
-        // ignore
-      }
-    }
-    state.liveOutputSources = [];
-    if (state.liveOutputCtx) {
-      state.liveNextStartTime = state.liveOutputCtx.currentTime;
-    } else {
-      state.liveNextStartTime = 0;
-    }
   }
 
   function stopVoicePlayback() {
@@ -457,7 +428,6 @@
         // ignore
       }
     }
-    clearLivePlaybackQueue();
     hideVoiceBar();
   }
 
@@ -484,65 +454,6 @@
     utter.onend = () => hideVoiceBar();
     utter.onerror = () => hideVoiceBar();
     window.speechSynthesis.speak(utter);
-  }
-
-  function ensureLiveOutputContext() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) {
-      throw new Error("Web Audio API is not supported in this browser.");
-    }
-    if (!state.liveOutputCtx || state.liveOutputCtx.state === "closed") {
-      state.liveOutputCtx = new AudioCtx({ sampleRate: 24000 });
-      state.liveNextStartTime = 0;
-    }
-    if (state.liveOutputCtx.state === "suspended") {
-      state.liveOutputCtx.resume().catch(() => {});
-    }
-    return state.liveOutputCtx;
-  }
-
-  /**
-   * Manually decode raw 24kHz 16-bit little-endian PCM from Gemini Live
-   * and schedule gaplessly using nextStartTime (never decodeAudioData).
-   */
-  function playPcm24kChunk(base64Pcm) {
-    if (!base64Pcm) return;
-    const ctx = ensureLiveOutputContext();
-    const binary = window.atob(base64Pcm);
-    const byteLen = binary.length;
-    const bytes = new Uint8Array(byteLen);
-    for (let i = 0; i < byteLen; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-
-    const sampleCount = Math.floor(byteLen / 2);
-    if (sampleCount === 0) return;
-
-    const view = new DataView(bytes.buffer);
-    const float32 = new Float32Array(sampleCount);
-    for (let i = 0; i < sampleCount; i += 1) {
-      float32[i] = view.getInt16(i * 2, true) / 32768;
-    }
-
-    const audioBuffer = ctx.createBuffer(1, sampleCount, 24000);
-    audioBuffer.copyToChannel(float32, 0);
-
-    const source = ctx.createBufferSource();
-    source.buffer = audioBuffer;
-    source.connect(ctx.destination);
-
-    const now = ctx.currentTime;
-    const startAt = Math.max(now + 0.015, state.liveNextStartTime || now + 0.015);
-    source.start(startAt);
-    state.liveNextStartTime = startAt + audioBuffer.duration;
-    state.liveOutputSources.push(source);
-
-    source.onended = () => {
-      state.liveOutputSources = state.liveOutputSources.filter((s) => s !== source);
-      if (state.liveOutputSources.length === 0 && !state.isListening) {
-        hideVoiceBar();
-      }
-    };
   }
 
   function downsampleFloat32To16kInt16(float32, inputSampleRate) {
@@ -577,15 +488,6 @@
       binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
     }
     return window.btoa(binary);
-  }
-
-  /**
-   * Downsample browser mic Float32Array (48kHz / 44.1kHz / 16kHz) cleanly to
-   * raw 16kHz 16-bit little-endian PCM and return base64 string for Gemini Live.
-   */
-  function encodeFloat32To16kPcmBase64(float32, inputSampleRate) {
-    const pcmSamples = downsampleFloat32To16kInt16(float32, inputSampleRate);
-    return bytesToBase64(new Uint8Array(pcmSamples.buffer));
   }
 
   /**
@@ -627,15 +529,15 @@
     return bytesToBase64(new Uint8Array(buffer));
   }
 
-  function showGeminiVoiceError(message) {
-    const detail = message || "Voice engine unavailable.";
-    state.geminiVoiceErrorReason = detail;
+  function showVoiceError(message) {
+    const detail = message || "Gnani voice engine unavailable.";
+    state.gnaniVoiceErrorReason = detail;
     if (el.speechSupportNote) {
       el.speechSupportNote.textContent = detail;
       el.speechSupportNote.classList.remove("hidden");
     }
     if (el.settingVoiceEngine) {
-      el.settingVoiceEngine.textContent = "Voice key required (Settings > Secrets)";
+      el.settingVoiceEngine.textContent = "GNANI_API_KEY required (.env)";
     }
     if (el.aiStatusMessage) {
       el.aiStatusMessage.textContent = detail;
@@ -648,10 +550,10 @@
     const cleanText = String(text || "").trim();
     if (!cleanText) return;
 
-    // Avoid firing repeated background 403/503 calls on automatic demo card readbacks
-    if (!userInitiated && state.geminiVoiceBlockedCode) {
-      if (state.geminiVoiceErrorReason && el.speechSupportNote) {
-        el.speechSupportNote.textContent = state.geminiVoiceErrorReason;
+    // Avoid firing repeated background error calls on automatic demo card readbacks
+    if (!userInitiated && state.gnaniVoiceBlockedCode) {
+      if (state.gnaniVoiceErrorReason && el.speechSupportNote) {
+        el.speechSupportNote.textContent = state.gnaniVoiceErrorReason;
         el.speechSupportNote.classList.remove("hidden");
       }
       return;
@@ -668,8 +570,7 @@
     const controller = new AbortController();
     state.ttsAbortController = controller;
 
-    const activeEngineName = getActiveEngineShortLabel();
-    showVoiceBar(`Preparing ${activeEngineName} voice (${state.voiceName})…`);
+    showVoiceBar(`Preparing Gnani Vachana voice (${state.voiceName})…`);
 
     try {
       const response = await fetch("/api/tts", {
@@ -696,36 +597,20 @@
         }
 
         if (response.status === 503 || errCode === "KEY_NOT_SET" || errDetail === "key not set") {
-          state.geminiVoiceAvailable = false;
-          state.geminiVoiceBlockedCode = "KEY_NOT_SET";
-          showGeminiVoiceError("Voice API key not set. Add GNANI_API_KEY in Settings > Secrets.");
+          state.gnaniVoiceAvailable = false;
+          state.gnaniVoiceBlockedCode = "KEY_NOT_SET";
+          showVoiceError("GNANI_API_KEY is not set. Add GNANI_API_KEY to .env or use Zero-Key mode.");
           return;
         }
 
-        if (
-          response.status === 401 ||
-          response.status === 403 ||
-          response.status === 400 ||
-          errCode === "GNANI_UNAUTHORIZED" ||
-          errCode === "PERMISSION_DENIED" ||
-          errCode === "API_KEY_INVALID"
-        ) {
-          state.geminiVoiceAvailable = false;
-          state.geminiVoiceBlockedCode =
-            errCode ||
-            (response.status === 401
-              ? "GNANI_UNAUTHORIZED"
-              : response.status === 403
-                ? "PERMISSION_DENIED"
-                : "API_KEY_INVALID");
-          showGeminiVoiceError(
-            errDetail ||
-              "Voice API key was rejected or requires billing. Add GNANI_API_KEY in Settings > Secrets."
-          );
+        if (response.status === 401 || response.status === 403 || errCode === "GNANI_UNAUTHORIZED") {
+          state.gnaniVoiceAvailable = false;
+          state.gnaniVoiceBlockedCode = "GNANI_UNAUTHORIZED";
+          showVoiceError(errDetail || "Gnani API key was rejected (401/403). Verify GNANI_API_KEY.");
           return;
         }
 
-        showGeminiVoiceError(`${activeEngineName} voice error (${errDetail || response.status}).`);
+        showVoiceError(`Gnani voice error (${errDetail || response.status}).`);
         return;
       }
 
@@ -737,13 +622,11 @@
       const audio = new Audio(audioUrl);
       state.activeAudio = audio;
 
-      state.geminiVoiceAvailable = true;
-      state.geminiVoiceBlockedCode = "";
-      state.geminiVoiceErrorReason = "";
+      state.gnaniVoiceAvailable = true;
+      state.gnaniVoiceBlockedCode = "";
+      state.gnaniVoiceErrorReason = "";
       const usedVoice = response.headers.get("X-TTS-Voice") || state.voiceName;
-      const usedProvider = response.headers.get("X-TTS-Provider") || "";
-      const providerBadge = usedProvider === "gnani-vachana" ? "Gnani Vachana" : "Gemini 3.8 Voice";
-      showVoiceBar(`Speaking · ${usedVoice} (${providerBadge})`);
+      showVoiceBar(`Speaking · ${usedVoice} (Gnani Vachana)`);
 
       audio.onended = () => {
         if (state.activeAudio === audio) {
@@ -760,22 +643,13 @@
       await audio.play();
     } catch (err) {
       if (err && err.name === "AbortError") return;
-      showGeminiVoiceError(`Unable to reach voice endpoint (${err && err.message ? err.message : "network error"}).`);
+      showVoiceError(`Unable to reach Gnani voice endpoint (${err && err.message ? err.message : "network error"}).`);
     }
   }
 
   /* ======================== LANGUAGE & MODE UI ======================== */
   function getActiveEngineShortLabel() {
-    switch (state.activeVoiceProvider) {
-      case "gnani-vachana":
-        return "Gnani Vachana";
-      case "gemini-live":
-        return "Gemini Live";
-      case "gemini-tts":
-        return "Gemini Voice";
-      default:
-        return "Zero-Key Voice";
-    }
+    return state.activeVoiceProvider === "gnani-vachana" ? "Gnani Vachana" : "Zero-Key Voice";
   }
 
   function applyTranslations() {
@@ -847,23 +721,6 @@
           localeOverride: profile.bcp47,
         });
       }, 120);
-      return;
-    }
-
-    // If a Gemini Live WebSocket session is currently active, seamlessly reconnect in the new language
-    if (state.isListening && state.liveWs) {
-      const resumeMode = state.liveMode;
-      const resumeField = state.liveRespeakField;
-      state.restartingForLangSwitch = true;
-      stopLiveSpeechSession({ runFinalParse: false });
-      setTimeout(() => {
-        state.restartingForLangSwitch = false;
-        startLiveSpeechSession({
-          mode: resumeMode,
-          flaggedField: resumeField,
-          localeOverride: profile.bcp47,
-        });
-      }, 120);
     }
   }
 
@@ -919,31 +776,17 @@
       state.settings = data;
       const ai = data.optional_ai || {};
       const gnaniAvailable = Boolean(liveStatus && liveStatus.gnani && liveStatus.gnani.available);
-      const geminiAvailable = Boolean(liveStatus && liveStatus.gemini && liveStatus.gemini.available);
-      const anyVoiceAvailable = gnaniAvailable || geminiAvailable;
 
-      state.activeVoiceProvider = liveStatus?.active_provider || (gnaniAvailable ? "gnani-vachana" : geminiAvailable ? "gemini-live" : "none");
-      state.liveWsAvailable = Boolean(liveStatus && liveStatus.gemini && liveStatus.gemini.ws_path);
-      state.geminiVoiceAvailable = anyVoiceAvailable;
-      if (anyVoiceAvailable) {
-        state.geminiVoiceBlockedCode = "";
-        state.geminiVoiceErrorReason = "";
-      }
-
+      state.activeVoiceProvider = gnaniAvailable ? "gnani-vachana" : "none";
+      state.gnaniVoiceAvailable = gnaniAvailable;
       if (gnaniAvailable) {
+        state.gnaniVoiceBlockedCode = "";
+        state.gnaniVoiceErrorReason = "";
         el.aiStatusMessage.textContent = `Gnani AI Vachana is active (Prisma v3.0 STT + Timbre v3.0 TTS · ${state.voiceName}) across Kannada, Hindi, and Indian English.`;
         el.settingVoiceEngine.textContent = `Gnani Vachana (${state.voiceName} · prisma-v3.0 / timbre-v3.0)`;
         if (el.engineTag) el.engineTag.textContent = "Gnani Vachana · Prisma v3.0";
-      } else if (geminiAvailable && state.liveWsAvailable) {
-        el.aiStatusMessage.textContent = `Gemini 3.8 Live (${liveStatus?.gemini?.model || "gemini-3.8-live"}) is configured. Add GNANI_API_KEY in .env to switch to Gnani AI Vachana Indic voice models.`;
-        el.settingVoiceEngine.textContent = `Gemini 3.8 Live (${state.voiceName} · /api/live)`;
-        if (el.engineTag) el.engineTag.textContent = "Gemini 3.8 Live";
-      } else if (geminiAvailable) {
-        el.aiStatusMessage.textContent = `Gemini 3.8 TTS (${state.voiceName}) is configured alongside Zero-Key browser mic capture. Add GNANI_API_KEY in .env for Gnani Vachana STT + TTS.`;
-        el.settingVoiceEngine.textContent = `Gemini 3.8 TTS (${state.voiceName} · /api/tts)`;
-        if (el.engineTag) el.engineTag.textContent = "Web Speech + Gemini TTS";
       } else {
-        el.aiStatusMessage.textContent = "key not set — Running cleanly with Zero-Key Local Parser & Browser Voice. Add GNANI_API_KEY or GEMINI_API_KEY in .env for cloud human voices.";
+        el.aiStatusMessage.textContent = "key not set — Running cleanly in Zero-Key Voice Mode (Browser Web Speech + Local Multilingual Parser). Add GNANI_API_KEY in .env for Gnani Vachana Indian neural voices.";
         el.settingVoiceEngine.textContent = "key not set (Zero-Key Browser Fallback)";
         if (el.engineTag) el.engineTag.textContent = "Zero-Key Voice · Browser";
       }
@@ -952,7 +795,6 @@
         el.settingGnaniStatus.textContent = gnaniAvailable ? "configured" : "key not set";
       }
       el.settingActiveEngine.textContent = ai.active_engine || "Built-in Local Multilingual Parser";
-      el.settingGeminiStatus.textContent = geminiAvailable ? "configured" : (ai.gemini_api_key_status || "key not set");
       el.settingSpeechStatus.textContent = ai.speech_api_key_status || "key not set";
       if (el.voicePersonaSelect) {
         el.voicePersonaSelect.value = state.voiceName;
@@ -964,7 +806,7 @@
       }
       applyTranslations();
     } catch (_err) {
-      state.geminiVoiceAvailable = false;
+      state.gnaniVoiceAvailable = false;
       el.aiStatusMessage.textContent = "key not set";
       el.settingVoiceEngine.textContent = "key not set";
     }
@@ -1078,7 +920,7 @@
     showToast("Reading morning due list aloud…");
   }
 
-  /* ======================== REAL-TIME GEMINI 3.8 LIVE AUDIO (WEBSOCKET /api/live) ======================== */
+  /* ======================== VOICE RECORDING TELEMETRY & GNANI AUDIO CAPTURE ======================== */
   function startRecordingTimer() {
     state.recordStartMs = performance.now();
     clearInterval(state.timerInterval);
@@ -1199,251 +1041,6 @@
     runParse(clean, null, !liveAlreadySpoke);
   }
 
-  function stopLiveSpeechSession({ runFinalParse = true } = {}) {
-    const mode = state.liveMode;
-    const flaggedField = state.liveRespeakField;
-    const captured = state.liveInputBuffer.trim();
-    const liveSpoke = state.liveSpokeAudioInTurn;
-
-    teardownMicCapture();
-    stopRecordingTimer();
-    setListeningVisual(false);
-
-    if (state.liveWs) {
-      const ws = state.liveWs;
-      state.liveWs = null;
-      try {
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "stop" }));
-        }
-        ws.close();
-      } catch (_err) {
-        // ignore
-      }
-    }
-
-    state.liveMode = "visit";
-    state.liveRespeakField = null;
-
-    if (runFinalParse && captured && captured !== state.rawTranscript) {
-      handleLiveTranscriptAction(captured, mode, flaggedField, liveSpoke);
-    }
-  }
-
-  function buildLiveWsUrl(localeCode) {
-    const profile = getSpeechProfile(localeCode || state.speechLang || state.lang);
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const params = new URLSearchParams();
-    params.set("lang", profile.bcp47);
-    params.set("voice", state.voiceName || "Kore");
-    const activeBen = state.beneficiaries.find((b) => b.id === state.selectedBeneficiaryId);
-    if (activeBen) {
-      params.set("beneficiary", `${activeBen.name} (${activeBen.due_visit_type}, ${activeBen.age_display})`);
-    }
-    return `${proto}//${window.location.host}/api/live?${params.toString()}`;
-  }
-
-  async function startLiveSpeechSession({ mode = "visit", flaggedField = null, localeOverride = null } = {}) {
-    if (state.isListening) {
-      stopLiveSpeechSession({ runFinalParse: false });
-    }
-
-    stopVoicePlayback();
-
-    const targetLocale = localeOverride || state.speechLang || state.lang;
-    const profile = getSpeechProfile(targetLocale);
-    state.speechLang = profile.bcp47;
-    state.liveMode = mode;
-    state.liveRespeakField = flaggedField;
-    state.liveInputBuffer = "";
-    state.liveOutputBuffer = "";
-    state.liveSpokeAudioInTurn = false;
-
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
-      showGeminiVoiceError("Microphone capture requires navigator.mediaDevices.getUserMedia over HTTPS or localhost.");
-      return;
-    }
-
-    el.speechSupportNote.classList.add("hidden");
-    if (mode === "visit") {
-      state.editedFields.clear();
-      el.liveTranscript.textContent = "Connecting to Gemini 3.8 Live…";
-      el.liveTranscript.classList.remove("placeholder");
-      el.engineTag.textContent = "Gemini 3.8 Live";
-      el.liveAssistantBox.classList.add("hidden");
-      el.liveAssistantText.textContent = "";
-    } else if (mode === "respeak") {
-      showToast(`Connecting Gemini Live in ${profile.label} for corrected value…`);
-    } else if (mode === "confirm") {
-      showToast(`Connecting Gemini Live in ${profile.label}… say Yes / Haan / Howdu or No.`);
-    }
-
-    let micStream;
-    try {
-      // Prime 24kHz playback AudioContext inside user gesture
-      ensureLiveOutputContext();
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-    } catch (err) {
-      const msg =
-        err && err.name === "NotAllowedError"
-          ? "Microphone permission denied. Allow mic access to talk with Gemini Live."
-          : `Unable to open microphone (${err && err.message ? err.message : "device error"}).`;
-      showGeminiVoiceError(msg);
-      return;
-    }
-
-    state.liveMicStream = micStream;
-    const wsUrl = buildLiveWsUrl(profile.bcp47);
-    const ws = new WebSocket(wsUrl);
-    state.liveWs = ws;
-
-    startRecordingTimer();
-    setListeningVisual(true);
-    showVoiceBar(`Connecting · Gemini 3.8 Live (${state.voiceName} · ${profile.label})…`);
-
-    ws.onmessage = (event) => {
-      if (state.liveWs !== ws) return;
-      let msg;
-      try {
-        msg = JSON.parse(event.data);
-      } catch (_err) {
-        return;
-      }
-
-      if (msg.type === "ready") {
-        state.geminiVoiceAvailable = true;
-        state.geminiVoiceErrorReason = "";
-        showVoiceBar(`Live · Gemini 3.8 (${msg.voiceName || state.voiceName} · ${profile.label})`);
-        if (el.liveVoiceMeta) {
-          el.liveVoiceMeta.textContent = `${msg.model || "gemini-3.8-live"} · ${msg.voiceName || state.voiceName}`;
-        }
-        if (mode === "visit" && !state.liveInputBuffer) {
-          el.liveTranscript.textContent = t("listeningNow");
-        }
-        startMicPcmStreaming(ws, micStream);
-        return;
-      }
-
-      if (msg.type === "input_transcript" && msg.text) {
-        state.liveInputBuffer = `${state.liveInputBuffer} ${msg.text}`.replace(/\s+/g, " ").trim();
-        if (mode === "visit") {
-          el.liveTranscript.textContent = state.liveInputBuffer;
-          el.liveTranscript.classList.remove("placeholder");
-        }
-        return;
-      }
-
-      if (msg.type === "output_transcript" && msg.text) {
-        state.liveOutputBuffer = `${state.liveOutputBuffer} ${msg.text}`.replace(/\s+/g, " ").trim();
-        el.liveAssistantBox.classList.remove("hidden");
-        el.liveAssistantText.textContent = state.liveOutputBuffer;
-        return;
-      }
-
-      if (msg.type === "audio" && msg.data) {
-        state.liveSpokeAudioInTurn = true;
-        showVoiceBar(`Speaking Live · ${state.voiceName} (Gemini 3.8 Live)`);
-        try {
-          playPcm24kChunk(msg.data);
-        } catch (_err) {
-          // ignore decode error
-        }
-        return;
-      }
-
-      if (msg.type === "interrupted") {
-        clearLivePlaybackQueue();
-        showVoiceBar(`Listening · Gemini 3.8 Live (${profile.label})`);
-        return;
-      }
-
-      if (msg.type === "turn_complete") {
-        const spokenTurn = state.liveInputBuffer.trim();
-        const spokeAudio = state.liveSpokeAudioInTurn;
-        if (spokenTurn) {
-          handleLiveTranscriptAction(spokenTurn, mode, flaggedField, spokeAudio);
-          if (mode === "respeak" || mode === "confirm") {
-            stopLiveSpeechSession({ runFinalParse: false });
-          } else {
-            // Prepare clean buffers for the next live conversational turn
-            state.liveInputBuffer = "";
-            state.liveOutputBuffer = "";
-            state.liveSpokeAudioInTurn = false;
-          }
-        }
-        return;
-      }
-
-      if (msg.type === "error") {
-        const detail = msg.detail || "Gemini Live speech error.";
-        stopLiveSpeechSession({ runFinalParse: false });
-        showGeminiVoiceError(detail);
-        return;
-      }
-
-      if (msg.type === "closed") {
-        if (!state.restartingForLangSwitch) {
-          stopLiveSpeechSession({ runFinalParse: true });
-        }
-      }
-    };
-
-    ws.onerror = () => {
-      if (state.liveWs !== ws) return;
-      stopLiveSpeechSession({ runFinalParse: false });
-      showGeminiVoiceError("Could not connect to Gemini Live WebSocket (/api/live).");
-    };
-
-    ws.onclose = () => {
-      if (state.liveWs !== ws) return;
-      if (!state.restartingForLangSwitch) {
-        stopLiveSpeechSession({ runFinalParse: true });
-      }
-    };
-  }
-
-  function startMicPcmStreaming(ws, micStream) {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) {
-      showGeminiVoiceError("Web Audio API is unavailable for 16kHz PCM microphone streaming.");
-      stopLiveSpeechSession({ runFinalParse: false });
-      return;
-    }
-
-    const inputCtx = new AudioCtx({ sampleRate: 16000 });
-    state.liveInputCtx = inputCtx;
-    if (inputCtx.state === "suspended") {
-      inputCtx.resume().catch(() => {});
-    }
-
-    const source = inputCtx.createMediaStreamSource(micStream);
-    const processor = inputCtx.createScriptProcessor(4096, 1, 1);
-    const silentGain = inputCtx.createGain();
-    silentGain.gain.value = 0;
-
-    state.liveSourceNode = source;
-    state.liveProcessorNode = processor;
-    state.liveMuteGainNode = silentGain;
-
-    source.connect(processor);
-    processor.connect(silentGain);
-    silentGain.connect(inputCtx.destination);
-
-    processor.onaudioprocess = (audioEvent) => {
-      if (state.liveWs !== ws || ws.readyState !== WebSocket.OPEN) return;
-      const channelData = audioEvent.inputBuffer.getChannelData(0);
-      const base64Pcm = encodeFloat32To16kPcmBase64(channelData, inputCtx.sampleRate);
-      ws.send(JSON.stringify({ type: "audio", data: base64Pcm }));
-    };
-  }
-
   /* ======================== GNANI AI VACHANA PRISMA v3.0 MIC CAPTURE (/api/stt) ======================== */
   async function startGnaniSpeechCapture({ mode = "visit", flaggedField = null, localeOverride = null } = {}) {
     if (state.isListening) {
@@ -1461,7 +1058,7 @@
 
     if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
       state.gnaniRecordingActive = false;
-      showGeminiVoiceError("Microphone capture requires navigator.mediaDevices.getUserMedia over HTTPS or localhost.");
+      showVoiceError("Microphone capture requires navigator.mediaDevices.getUserMedia over HTTPS or localhost.");
       return;
     }
 
@@ -1471,8 +1068,6 @@
       el.liveTranscript.textContent = t("listeningNow");
       el.liveTranscript.classList.remove("placeholder");
       el.engineTag.textContent = "Gnani Vachana · Prisma v3.0";
-      el.liveAssistantBox.classList.add("hidden");
-      el.liveAssistantText.textContent = "";
     } else if (mode === "respeak") {
       showToast(`Recording in ${profile.label} via Gnani Prisma… speak value and tap mic to stop.`);
     } else if (mode === "confirm") {
@@ -1495,14 +1090,14 @@
         err && err.name === "NotAllowedError"
           ? "Microphone permission denied. Allow mic access to record with Gnani Vachana."
           : `Unable to open microphone (${err && err.message ? err.message : "device error"}).`;
-      showGeminiVoiceError(msg);
+      showVoiceError(msg);
       return;
     }
 
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) {
       state.gnaniRecordingActive = false;
-      showGeminiVoiceError("Web Audio API is unavailable for 16kHz microphone capture.");
+      showVoiceError("Web Audio API is unavailable for 16kHz microphone capture.");
       return;
     }
 
@@ -1582,7 +1177,7 @@
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         const detail = payload.detail || `Gnani transcription failed (${response.status})`;
-        showGeminiVoiceError(detail);
+        showVoiceError(detail);
         return;
       }
 
@@ -1604,10 +1199,10 @@
         el.engineTag.textContent = `Gnani Vachana · ${payload.model || "prisma-v3.0"}`;
       }
 
-      // Run clinical extraction + trigger Gnani Timbre human voice readback (liveAlreadySpoke = false)
+      // Run clinical extraction + trigger Gnani Timbre human voice readback
       handleLiveTranscriptAction(transcript, mode, flaggedField, false);
     } catch (err) {
-      showGeminiVoiceError(`Unable to reach Gnani STT endpoint (${err && err.message ? err.message : "network error"}).`);
+      showVoiceError(`Unable to reach Gnani STT endpoint (${err && err.message ? err.message : "network error"}).`);
     }
   }
 
@@ -1646,8 +1241,6 @@
       el.liveTranscript.textContent = t("listeningNow");
       el.liveTranscript.classList.remove("placeholder");
       el.engineTag.textContent = "Zero-Key Voice · Browser";
-      el.liveAssistantBox.classList.add("hidden");
-      el.liveAssistantText.textContent = "";
     }
 
     let finalText = "";
@@ -1728,8 +1321,6 @@
   function startMicCaptureByProvider(options) {
     if (state.activeVoiceProvider === "gnani-vachana") {
       startGnaniSpeechCapture(options);
-    } else if (state.activeVoiceProvider === "gemini-live" && state.liveWsAvailable) {
-      startLiveSpeechSession(options);
     } else {
       startZeroKeyWebSpeechCapture(options);
     }
@@ -1739,10 +1330,8 @@
     if (state.isListening) {
       if (state.gnaniRecordingActive) {
         stopGnaniSpeechCapture({ submitForTranscription: true });
-      } else if (state.browserRecognition) {
-        stopZeroKeyWebSpeechCapture({ submitTranscript: true });
       } else {
-        stopLiveSpeechSession({ runFinalParse: true });
+        stopZeroKeyWebSpeechCapture({ submitTranscript: true });
       }
       return;
     }
@@ -2055,12 +1644,9 @@
     state.editedFields.clear();
     state.durationSec = 0;
     state.liveInputBuffer = "";
-    state.liveOutputBuffer = "";
     el.recordTimer.textContent = "0.0 s";
     el.liveTranscript.textContent = t("transcriptPlaceholder");
     el.liveTranscript.classList.add("placeholder");
-    el.liveAssistantBox.classList.add("hidden");
-    el.liveAssistantText.textContent = "";
     el.extractedSection.classList.add("hidden");
     el.dangerBanner.classList.add("hidden");
     el.plausibilityBanner.classList.add("hidden");
@@ -2244,10 +1830,8 @@
       if (state.isListening) {
         if (state.gnaniRecordingActive) {
           stopGnaniSpeechCapture({ submitForTranscription: false });
-        } else if (state.browserRecognition) {
-          stopZeroKeyWebSpeechCapture({ submitTranscript: false });
         } else {
-          stopLiveSpeechSession({ runFinalParse: false });
+          stopZeroKeyWebSpeechCapture({ submitTranscript: false });
         }
       }
       stopVoicePlayback();
@@ -2259,8 +1843,6 @@
         window.localStorage.setItem("sahayika_voice", state.voiceName);
         if (state.activeVoiceProvider === "gnani-vachana") {
           el.settingVoiceEngine.textContent = `Gnani Vachana (${state.voiceName} · prisma-v3.0 / timbre-v3.0)`;
-        } else if (state.geminiVoiceAvailable) {
-          el.settingVoiceEngine.textContent = `Gemini 3.8 Live (${state.voiceName} · /api/live)`;
         }
       });
     }

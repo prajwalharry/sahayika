@@ -181,15 +181,6 @@
           <p id="liveTranscript" class="transcript-text" data-i18n="transcriptPlaceholder">Your spoken visit note will appear here automatically…</p>
         </div>
 
-        <!-- Live Gemini 3.8 Companion Reply -->
-        <div id="liveAssistantBox" class="live-assistant-box hidden" aria-live="polite">
-          <div class="transcript-label-row">
-            <span class="field-kicker">Sahayika Live Voice</span>
-            <span id="liveVoiceMeta" class="quiet-meta mono-num">gemini-3.8-live</span>
-          </div>
-          <p id="liveAssistantText" class="live-assistant-text"></p>
-        </div>
-
         <!-- High-Contrast Crimson Danger-Sign Alert Banner -->
         <div id="dangerBanner" class="danger-banner hidden" role="alert">
           <div class="danger-banner-top">
@@ -429,7 +420,7 @@
       </div>
 
       <div class="settings-section">
-        <h3 class="settings-subhead">Human Indian Voice (Gnani AI Vachana &amp; Gemini Live)</h3>
+        <h3 class="settings-subhead">Indian Voice Engine (Gnani AI Vachana)</h3>
         <p id="aiStatusMessage" class="settings-note">Checking configuration…</p>
         <div class="voice-test-row">
           <label class="form-field voice-select-field" for="voicePersonaSelect">
@@ -457,10 +448,6 @@
           <div class="settings-row">
             <dt>GNANI_API_KEY</dt>
             <dd id="settingGnaniStatus" class="mono-num">key not set</dd>
-          </div>
-          <div class="settings-row">
-            <dt>GEMINI_API_KEY</dt>
-            <dd id="settingGeminiStatus" class="mono-num">key not set</dd>
           </div>
           <div class="settings-row">
             <dt>SPEECH_API_KEY</dt>

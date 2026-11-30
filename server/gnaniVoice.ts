@@ -1,4 +1,4 @@
-import type { SpeechTone } from './geminiTts';
+export type SpeechTone = 'schedule' | 'readback' | 'plausibility' | 'danger' | 'saved';
 
 export const GNANI_BASE_URL = 'https://api.vachana.ai';
 export const GNANI_TTS_ENDPOINT = `${GNANI_BASE_URL}/api/v1/tts/inference`;

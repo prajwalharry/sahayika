@@ -36,8 +36,6 @@ from app.storage import (
     save_visit,
 )
 
-GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts"
-ALLOWED_TTS_VOICES = ("Kore", "Zephyr", "Puck", "Charon", "Fenrir")
 GNANI_TTS_ENDPOINT = "https://api.vachana.ai/api/v1/tts/inference"
 GNANI_STT_ENDPOINT = "https://api.vachana.ai/stt/v3"
 GNANI_TTS_MODEL_PRIMARY = "timbre-v3.0"
@@ -160,26 +158,22 @@ def get_gnani_api_key() -> str:
 def get_system_settings() -> Dict[str, Any]:
     """Return safe configuration state and optional API key availability."""
     gnani_key = get_gnani_api_key()
-    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
     speech_key = os.environ.get("SPEECH_API_KEY", "").strip()
     gnani_ready = bool(gnani_key)
-    gemini_ready = bool(gemini_key and gemini_key != "MY_GEMINI_API_KEY")
     speech_ready = bool(speech_key and speech_key != "MY_SPEECH_API_KEY")
-    active_provider = (
-        "gnani-vachana" if gnani_ready else ("gemini-tts" if gemini_ready else "none")
-    )
+    active_provider = "gnani-vachana" if gnani_ready else "none"
 
     return {
         "default_language": os.environ.get("DEFAULT_LANGUAGE", "en-IN"),
         "thresholds": get_clinical_thresholds(),
         "voice_tts": {
             "provider": active_provider,
-            "model": GNANI_TTS_MODEL_PRIMARY if gnani_ready else GEMINI_TTS_MODEL,
+            "model": GNANI_TTS_MODEL_PRIMARY,
             "stt_model": GNANI_STT_MODEL,
-            "available": gnani_ready or gemini_ready,
-            "status": "configured" if (gnani_ready or gemini_ready) else "key not set",
-            "default_voice": "Shivani" if gnani_ready else "Kore",
-            "voices": list(GNANI_VOICES) if gnani_ready else list(ALLOWED_TTS_VOICES),
+            "available": gnani_ready,
+            "status": "configured" if gnani_ready else "key not set",
+            "default_voice": "Shivani",
+            "voices": list(GNANI_VOICES),
             "gnani": {
                 "available": gnani_ready,
                 "provider": "gnani-vachana",
@@ -192,35 +186,22 @@ def get_system_settings() -> Dict[str, Any]:
             "engine_label": (
                 "Gnani AI Vachana (Prisma v3.0 + Timbre v3.0)"
                 if gnani_ready
-                else (
-                    "Gemini 3.8 Natural Human Voice (Active)"
-                    if gemini_ready
-                    else "key not set"
-                )
+                else "key not set"
             ),
         },
         "optional_ai": {
-            "feature_name": "Gnani AI Vachana Voice Models (Prisma v3.0 / Timbre v3.0) & Gemini",
+            "feature_name": "Gnani AI Vachana Voice Models (Prisma v3.0 / Timbre v3.0)",
             "gnani_api_key_status": "configured" if gnani_ready else "key not set",
-            "gemini_api_key_status": "configured" if gemini_ready else "key not set",
             "speech_api_key_status": "configured" if speech_ready else "key not set",
             "active_engine": (
                 "Gnani Vachana Voice + Local Safety Rules"
                 if gnani_ready
-                else (
-                    "Gemini 3.8 Natural Voice + Local Safety Rules"
-                    if gemini_ready
-                    else "Built-in Local Multilingual Parser (Zero-Key)"
-                )
+                else "Built-in Local Multilingual Parser (Zero-Key)"
             ),
             "message": (
                 "Gnani AI Vachana voice models are active across Kannada, Hindi, and English."
                 if gnani_ready
-                else (
-                    "Gemini 3.8 natural human voice is active. Built-in plausibility and danger-sign rules remain active."
-                    if gemini_ready
-                    else "key not set — running cleanly with built-in zero-key parser."
-                )
+                else "key not set — running cleanly with built-in zero-key parser."
             ),
         },
         "disclaimer": (
@@ -228,91 +209,6 @@ def get_system_settings() -> Dict[str, Any]:
             "and is not connected to official government systems."
         ),
     }
-
-
-def _build_tts_style(tone: str, language: str) -> str:
-    lang_l = (language or "en-IN").lower()
-    if lang_l.startswith("kn"):
-        locale = "speaking natural, everyday spoken Kannada with warm Indian cadence"
-    elif lang_l.startswith("hi"):
-        locale = "speaking natural, conversational Hindi with warm Indian cadence"
-    else:
-        locale = "speaking natural, clear Indian English with warm everyday cadence"
-
-    styles = {
-        "danger": f"Caring, urgent, steady Indian female community health supervisor {locale}. Sound protective and clear without panic.",
-        "plausibility": f"Gentle, polite, attentive Indian community health companion {locale}, kindly asking to double-check an unusual number.",
-        "schedule": f"Warm, friendly, encouraging Indian female health assistant {locale}, reading the morning home-visit schedule smoothly.",
-        "saved": f"Warm, reassuring, softly cheerful Indian female health assistant {locale}, confirming the visit record is saved.",
-    }
-    return styles.get(
-        tone,
-        f"Calm, warm, human Indian female healthcare helper {locale}. Read each health detail clearly with natural pauses.",
-    )
-
-
-def synthesize_gemini_tts(
-    text: str,
-    language: str = "en-IN",
-    tone: str = "readback",
-    voice_name: str = "Kore",
-) -> Tuple[bytes, str, str]:
-    """Synthesize natural human WAV speech via Gemini 3.8 TTS when GEMINI_API_KEY is configured."""
-    clean_text = (text or "").strip()
-    if not clean_text:
-        raise ValueError("Text is required for speech synthesis.")
-
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key or api_key == "MY_GEMINI_API_KEY":
-        raise PermissionError("key not set")
-
-    safe_voice = voice_name if voice_name in ALLOWED_TTS_VOICES else "Kore"
-    style = _build_tts_style(tone, language)
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_TTS_MODEL}:generateContent?key={api_key}"
-    payload = {
-        "contents": [
-            {
-                "role": "user",
-                "parts": [
-                    {
-                        "text": clean_text[:1200],
-                        "speechMetadata": {"style": style},
-                    }
-                ],
-            }
-        ],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": safe_voice},
-                }
-            },
-        },
-    }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json", "User-Agent": "aistudio-build"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        err_body = exc.read().decode("utf-8", errors="ignore")
-        raise RuntimeError(f"Gemini TTS error ({exc.code}): {err_body[:240]}") from exc
-
-    parts = (
-        data.get("candidates", [{}])[0]
-        .get("content", {})
-        .get("parts", [])
-    )
-    inline = parts[0].get("inlineData", {}) if parts else {}
-    b64_audio = inline.get("data")
-    if not b64_audio:
-        raise RuntimeError("Gemini TTS returned no audio payload.")
-    return base64.b64decode(b64_audio), inline.get("mimeType", "audio/wav"), safe_voice
 
 
 def synthesize_gnani_tts(
@@ -537,7 +433,6 @@ __all__ = [
     "get_gnani_api_key",
     "synthesize_gnani_tts",
     "transcribe_gnani_stt",
-    "synthesize_gemini_tts",
     "handle_parse_request",
     "handle_save_visit",
 ]
